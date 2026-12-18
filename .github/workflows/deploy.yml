@@ -1,0 +1,79 @@
+name: Deploy SQL to Snowflake
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "sql/**"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    env:
+      SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+      SNOWFLAKE_USER: ${{ secrets.SNOWFLAKE_USER }}
+      SNOWFLAKE_ROLE: ${{ secrets.SNOWFLAKE_ROLE }}
+      SNOWFLAKE_WAREHOUSE: ${{ secrets.SNOWFLAKE_WAREHOUSE }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Snowflake CLI
+        uses: snowflakedb/snowflake-actions@v3
+        with:
+          use-oidc: true
+
+      - name: Test Snowflake connection
+        run: snow connection test -x
+
+      - name: Deploy SQL Scripts Dynamically (DDL -> Views -> DML)
+        run: |
+          set -e
+
+          FOLDERS=("sql/ddl" "sql/views" "sql/dml")
+
+          for folder in "${FOLDERS[@]}"; do
+            echo "=========================================="
+            echo "Checking folder: $folder"
+            echo "=========================================="
+
+            if [ ! -d "$folder" ]; then
+              echo "Folder '$folder' not found, skipping..."
+              continue
+            fi
+
+            mapfile -d '' sql_files < <(find "$folder" -type f -name "*.sql" -print0 | sort -z)
+
+            if [ ${#sql_files[@]} -eq 0 ]; then
+              echo "No .sql files found in '$folder', skipping..."
+              continue
+            fi
+
+            echo "Found ${#sql_files[@]} file(s) in '$folder':"
+            printf '  - %s\n' "${sql_files[@]}"
+
+            for file in "${sql_files[@]}"; do
+              echo "Executing: $file"
+              snow sql -f "$file" -x
+            done
+          done
+
+      - name: Verify Deployment
+        run: |
+          snow sql -q "
+            SELECT TABLE_NAME, TABLE_TYPE, ROW_COUNT
+            FROM DEVOPS_DEMO_DB.INFORMATION_SCHEMA.TABLES
+            WHERE TABLE_SCHEMA = 'PUBLIC'
+            ORDER BY TABLE_TYPE, TABLE_NAME;
+
+            SELECT * FROM DEVOPS_DEMO_DB.PUBLIC.VW_HIGH_EARNERS ORDER BY EMP_ID;
+          " -x

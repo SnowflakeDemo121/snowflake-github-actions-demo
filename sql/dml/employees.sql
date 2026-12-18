@@ -1,0 +1,28 @@
+MERGE INTO DEVOPS_DEMO_DB.PUBLIC.EMPLOYEES t
+USING (
+    SELECT
+        COLUMN1 AS EMP_ID,
+        COLUMN2 AS EMP_NAME,
+        COLUMN3 AS DEPARTMENT,
+        COLUMN4 AS SALARY
+    FROM VALUES
+        (101, 'Nachiket', 'Cloud DevOps Engineer', 120000.00),
+        (102, 'John', 'Data Engineer', 110000.00),
+        (103, 'Manikandan', 'DevOps Engineer', 105000.00),
+        (104, 'Varun Datta', 'Platform Engineer', 115000.00)
+) s
+ON t.EMP_ID = s.EMP_ID
+
+WHEN MATCHED AND (
+    COALESCE(t.EMP_NAME, '') <> COALESCE(s.EMP_NAME, '') OR
+    COALESCE(t.DEPARTMENT, '') <> COALESCE(s.DEPARTMENT, '') OR
+    COALESCE(t.SALARY, -1) <> COALESCE(s.SALARY, -1)
+) THEN
+    UPDATE SET
+        EMP_NAME = s.EMP_NAME,
+        DEPARTMENT = s.DEPARTMENT,
+        SALARY = s.SALARY
+
+WHEN NOT MATCHED THEN
+    INSERT (EMP_ID, EMP_NAME, DEPARTMENT, SALARY)
+    VALUES (s.EMP_ID, s.EMP_NAME, s.DEPARTMENT, s.SALARY);
