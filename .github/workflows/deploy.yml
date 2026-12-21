@@ -102,36 +102,34 @@ jobs:
           snow connection test -x
 
       - name: Deploy SQL Scripts Dynamically
+        if: steps.changed_sql.outputs.has_changes == 'true'
+        shell: bash
         run: |
-          set -e
+          set -euo pipefail
 
-          FOLDERS=("sql/ddl" "sql/views" "sql/dml")
+          echo "Starting Incremental Deployment to DEV_DB....."
 
-          for folder in "${FOLDERS[@]}"; do
-            echo "=========================================="
-            echo "Checking folder: $folder"
-            echo "=========================================="
+          for folder in ddl views dml; do
+            echo "Processing $folder files........."
 
-            if [ ! -d "$folder" ]; then
-              echo "Folder '$folder' not found, skipping..."
-              continue
-            fi
+            while IFS= read -r file; do
 
-            mapfile -d '' sql_files < <(find "$folder" -type f -name "*.sql" -print0 | sort -z)
+              case "$file" in
+                sql/"$folder"/*)
 
-            if [ ${#sql_files[@]} -eq 0 ]; then
-              echo "No .sql files found in '$folder', skipping..."
-              continue
-            fi
+                  if [[ -f "$file" && "$file" == *.sql ]]; then
+                    echo "Executing: $file"
 
-            echo "Found ${#sql_files[@]} file(s) in '$folder':"
-            printf '  - %s\n' "${sql_files[@]}"
+                    snow sql -f "$file" -x
 
-            for file in "${sql_files[@]}"; do
-              echo "Executing: $file"
-              snow sql -f "$file" -x
-            done
+                    echo "Successfully executed: $file"
+                  fi
+                  ;;
+              esac
+            done < sql_files.txt
           done
+
+          echo "Incremental SQL Deployment completed"
 
       - name: Verify Deployment
         run: |
