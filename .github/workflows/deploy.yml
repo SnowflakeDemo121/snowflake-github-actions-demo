@@ -90,7 +90,7 @@ jobs:
           echo "Changed SQL Files:"
           cat sql_files.txt
 
-          if [-s sql_files.txt ]; then
+          if [ -s sql_files.txt ]; then
             echo "has_changes=true" >> "$GITHUB_OUTPUT"
           else
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
