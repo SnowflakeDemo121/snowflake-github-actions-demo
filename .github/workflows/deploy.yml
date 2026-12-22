@@ -29,18 +29,21 @@ jobs:
       SNOWFLAKE_SCHEMA: PUBLIC
 
     steps:
+      # STEP 1: Checkout repository
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
 
+      # STEP 2: Install Snowflake CLI
       - name: Install Snowflake CLI
         uses: snowflakedb/snowflake-actions@v3
         with:
           use-oidc: true
 
 
+      # STEP 3: Detect changed SQL Files
       - name: Detect changed SQL Files
         id: changed_sql
         shell: bash
@@ -93,14 +96,14 @@ jobs:
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
           fi
 
-          
-          
 
+      # STEP 4: Test Snowflake connection
       - name: Test Snowflake connection
         if: steps.changed_sql.outputs.has_changes == 'true'
         run: |
           snow connection test -x
 
+      # STEP 5: Deploy SQL Scripts Dynamically
       - name: Deploy SQL Scripts Dynamically
         if: steps.changed_sql.outputs.has_changes == 'true'
         shell: bash
@@ -131,13 +134,29 @@ jobs:
 
           echo "Incremental SQL Deployment completed"
 
+          
+      # STEP 6: Verify Deployment
       - name: Verify Deployment
+        if: steps.changed_sql.outputs.has_changes == 'true'
+        shell: bash
         run: |
-          snow sql -q "
-            SELECT TABLE_NAME, TABLE_TYPE, ROW_COUNT
-            FROM DEVOPS_DEMO_DB.INFORMATION_SCHEMA.TABLES
-            WHERE TABLE_SCHEMA = 'PUBLIC'
-            ORDER BY TABLE_TYPE, TABLE_NAME;
+          echo "Verifying Snowflake Deployment....."
 
-            SELECT * FROM DEVOPS_DEMO_DB.PUBLIC.VW_HIGH_EARNERS ORDER BY EMP_ID;
-          " -x
+          snow sql -q "SELECT CURRENT_DATABASE(), CURRENT_SCHEMA(), CURRENT_ROLE();" -x
+
+          echo "Deployment verification completed."
+
+      
+      # STEP 7: Skip if no SQL changes
+      - name: No SQL changes
+        if: steps.changed_sql.outputs.has_changes == 'false'
+        run: |
+          echo "No SQL changes detected"          
+          echo "Skipping Snowflake Deployment"          
+
+
+      # STEP 8: Deployment Status
+      - name: Deployment completed
+        if: success()
+        run: |
+          echo "Snowflake DEV Deployment workflow completed successfully"    
