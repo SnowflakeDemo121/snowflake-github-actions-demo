@@ -73,7 +73,7 @@ jobs:
             echo "Initial branch push detected"
 
             git ls-tree -r --name-only "$CURRENT_SHA" \
-              --sql/ > changed_files.txt
+              -- sql/ > changed_files.txt
           
           else
 
@@ -81,7 +81,7 @@ jobs:
 
             git diff --name-only --diff-filter=ACM \
               "$BEFORE_SHA" "$CURRENT_SHA" \
-              --sql/ > changed_files.txt
+              -- sql/ > changed_files.txt
           fi
 
           grep -E '^sql/(ddl|views|dml)/.*\.sql$' \
