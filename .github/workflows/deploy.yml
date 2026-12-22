@@ -48,15 +48,15 @@ jobs:
         id: changed_sql
         shell: bash
         env:
-          BEFORE_SHA: ${{github.event.before}}
-          CURRENT_SHA: ${{github.sha}}
-          EVENT_NAME: ${{github.event_name}}
+          BEFORE_SHA: ${{ github.event.before }}
+          CURRENT_SHA: ${{ github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
 
-          echo "Detecting SQL changes in Dev branch"
+          echo "Detecting SQL changes in Dev branch..."
 
-          if [ "$EVENT_NAME" = "workflow_dispatch"]; then
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             
             echo "Manual execution detected."
 
