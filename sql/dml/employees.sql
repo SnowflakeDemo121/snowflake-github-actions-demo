@@ -1,4 +1,4 @@
-MERGE INTO DEVOPS_DEMO_DB.PUBLIC.EMPLOYEES t
+MERGE INTO EMPLOYEES AS target
 USING (
     SELECT
         COLUMN1 AS EMP_ID,
@@ -10,19 +10,15 @@ USING (
         (102, 'John', 'Data Engineer', 110000.00),
         (103, 'Manikandan', 'DevOps Engineer', 105000.00),
         (104, 'Varun Datta', 'Platform Engineer', 115000.00)
-) s
-ON t.EMP_ID = s.EMP_ID
+) AS source
+ON target.EMP_ID = source.EMP_ID
 
-WHEN MATCHED AND (
-    COALESCE(t.EMP_NAME, '') <> COALESCE(s.EMP_NAME, '') OR
-    COALESCE(t.DEPARTMENT, '') <> COALESCE(s.DEPARTMENT, '') OR
-    COALESCE(t.SALARY, -1) <> COALESCE(s.SALARY, -1)
-) THEN
+WHEN MATCHED THEN 
     UPDATE SET
-        EMP_NAME = s.EMP_NAME,
-        DEPARTMENT = s.DEPARTMENT,
-        SALARY = s.SALARY
+        target.EMP_NAME = source.EMP_NAME,
+        target.DEPARTMENT = source.DEPARTMENT,
+        target.SALARY = source.SALARY
 
 WHEN NOT MATCHED THEN
     INSERT (EMP_ID, EMP_NAME, DEPARTMENT, SALARY)
-    VALUES (s.EMP_ID, s.EMP_NAME, s.DEPARTMENT, s.SALARY);
+    VALUES (source.EMP_ID, source.EMP_NAME, source.DEPARTMENT, source.SALARY);
