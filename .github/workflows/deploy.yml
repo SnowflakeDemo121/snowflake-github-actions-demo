@@ -96,14 +96,18 @@ jobs:
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # STEP 4: Verify Snowflake context
+      - name: Verify Snowflake context
+        run: |
+          snow sql -q "SELECT CURRENT_USER(), CURRENT_ROLE(), CURRENT_DATABASE(), CURRENT_SCHEMA();" -x
 
-      # STEP 4: Test Snowflake connection
+      # STEP 5: Test Snowflake connection
       - name: Test Snowflake connection
         if: steps.changed_sql.outputs.has_changes == 'true'
         run: |
           snow connection test -x
 
-      # STEP 5: Deploy SQL Scripts Dynamically
+      # STEP 6: Deploy SQL Scripts Dynamically
       - name: Deploy SQL Scripts Dynamically
         if: steps.changed_sql.outputs.has_changes == 'true'
         shell: bash
@@ -135,7 +139,7 @@ jobs:
           echo "Incremental SQL Deployment completed"
 
           
-      # STEP 6: Verify Deployment
+      # STEP 7: Verify Deployment
       - name: Verify Deployment
         if: steps.changed_sql.outputs.has_changes == 'true'
         shell: bash
@@ -147,7 +151,7 @@ jobs:
           echo "Deployment verification completed."
 
       
-      # STEP 7: Skip if no SQL changes
+      # STEP 8: Skip if no SQL changes
       - name: No SQL changes
         if: steps.changed_sql.outputs.has_changes == 'false'
         run: |
