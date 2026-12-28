@@ -1,1 +1,101 @@
+name: Snowflake Incremental UAT Deployment
 
+on:
+  push:
+    branches:
+      - uat
+  workflow_dispatch:
+
+concurrency:
+  group: snowflake-uat-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy changed SQL Files to UAT
+    runs-on: ubuntu-latest
+    environment: UAT
+
+    env:
+      SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+      SNOWFLAKE_USER: ${{ secrets.SNOWFLAKE_USER }}
+      SNOWFLAKE_ROLE: ${{ secrets.SNOWFLAKE_ROLE }}
+      SNOWFLAKE_WAREHOUSE: ${{ secrets.SNOWFLAKE_WAREHOUSE }}
+      SNOWFLAKE_DATABASE: UAT_DB
+      SNOWFLAKE_SCHEMA: PUBLIC
+      SNOWFLAKE_PRIVATE_KEY_PATH: ./rsa_key.p8
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Snowflake CLI & Setup Key
+        run: |
+          pip install snowflake-cli-labs
+          echo "${{ secrets.SNOWFLAKE_PRIVATE_KEY }}" > rsa_key.p8
+          chmod 600 rsa_key.p8
+
+      - name: Detect changed SQL Files
+        id: changed_sql
+        shell: bash
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          CURRENT_SHA: ${{ github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          echo "Detecting SQL changes in UAT branch"
+
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if git rev-parse HEAD^ >/dev/null 2>&1; then
+              git diff --name-only --diff-filter=ACM HEAD^ HEAD -- sql/ > changed_files.txt
+            else
+              git ls-tree -r --name-only HEAD -- sql/ > changed_files.txt
+            fi
+          elif [ "$BEFORE_SHA" = "0000000000000000000000000000000000000000" ]; then
+            git ls-tree -r --name-only "$CURRENT_SHA" -- sql/ > changed_files.txt
+          else
+            git diff --name-only --diff-filter=ACM "$BEFORE_SHA" "$CURRENT_SHA" -- sql/ > changed_files.txt
+          fi
+
+          grep -E '^sql/(ddl|views|dml)/.*\.sql$' changed_files.txt > sql_files.txt || true
+          cat sql_files.txt
+
+          if [ -s sql_files.txt ]; then
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Test Snowflake connection
+        if: steps.changed_sql.outputs.has_changes == 'true'
+        run: snow connection test --authenticator SNOWFLAKE_JWT --temporary-connection
+
+      - name: Deploy SQL Scripts Dynamically
+        if: steps.changed_sql.outputs.has_changes == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for folder in ddl views dml; do
+            while IFS= read -r file; do
+              case "$file" in
+                sql/"$folder"/*)
+                  if [[ -f "$file" && "$file" == *.sql ]]; then
+                    echo "Executing: $file"
+                    snow sql -f "$file" --authenticator SNOWFLAKE_JWT --temporary-connection
+                  fi
+                  ;;
+              esac
+            done < sql_files.txt
+          done
+
+      - name: Verify Deployment
+        if: steps.changed_sql.outputs.has_changes == 'true'
+        run: snow sql -q "SELECT CURRENT_DATABASE(), CURRENT_SCHEMA(), CURRENT_ROLE();" --authenticator SNOWFLAKE_JWT --temporary-connection
+
+      - name: No SQL changes
+        if: steps.changed_sql.outputs.has_changes == 'false'
+        run: echo "No SQL changes detected"
