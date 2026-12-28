@@ -35,7 +35,8 @@ jobs:
       - name: Install Snowflake CLI & Setup Key
         run: |
           pip install snowflake-cli-labs
-          echo "${{ secrets.SNOWFLAKE_PRIVATE_KEY }}" > rsa_key.p8
+          echo "${{ secrets.SNOWFLAKE_PRIVATE_KEY }}" > raw_key.pem
+          openssl pkcs8 -topk8 -inform PEM -outform PEM -nocrypt -in raw_key.pem -out rsa_key.p8
           chmod 600 rsa_key.p8
 
       - name: Detect changed SQL Files
